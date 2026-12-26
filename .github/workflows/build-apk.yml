@@ -20,32 +20,43 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
+      # 1. Checkout
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      # 2. Install Java 17
+      # 2. Java 17
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Initialize Android SDK
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      # 4. Configure Android SDK and install packages
-      - name: Install Android SDK packages
+      # 3. Locate preinstalled Android SDK
+      - name: Configure Android SDK
         shell: bash
         run: |
           set -e
 
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 
-          echo "Android SDK: $SDK"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Android SDK location:"
+          echo "$SDK"
+
+          echo "Available SDK tools:"
+          ls -la "$SDK/cmdline-tools"
+
+      # 4. Find SDK Manager
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -e
+
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
 
           SDKMANAGER=$(find "$SDK/cmdline-tools" \
             -type f -name sdkmanager | head -n 1)
@@ -55,7 +66,7 @@ jobs:
             exit 1
           fi
 
-          echo "Using: $SDKMANAGER"
+          echo "Using $SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
 
@@ -64,29 +75,32 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      # 5. Find Gradle project
-      - name: Locate Android project
+      # 5. Locate project
+      - name: Locate Gradle project
         shell: bash
         run: |
-          echo "Repository contents:"
-          ls -la
+          set -e
 
-          if [ -f "gradlew" ]; then
+          if [ -f "./gradlew" ]; then
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
 
-          elif [ -f "UndoExplorer/gradlew" ]; then
+          elif [ -f "./UndoExplorer/gradlew" ]; then
             echo "PROJECT_DIR=UndoExplorer" >> "$GITHUB_ENV"
 
           else
-            echo "ERROR: gradlew not found"
-            find . -maxdepth 4 -type f -name gradlew
+            echo "ERROR: Gradle wrapper not found"
+            find . -maxdepth 5 -name gradlew
             exit 1
           fi
+
+          echo "Project located successfully"
 
       # 6. Build APK
       - name: Build Debug APK
         shell: bash
         run: |
+          set -e
+
           cd "$PROJECT_DIR"
 
           chmod +x gradlew
@@ -94,11 +108,11 @@ jobs:
           ./gradlew --version
 
           ./gradlew assembleDebug \
-            --stacktrace \
-            --no-daemon
+            --no-daemon \
+            --stacktrace
 
       # 7. Upload APK
-      - name: Upload Debug APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: UndoExplorer-debug-apk

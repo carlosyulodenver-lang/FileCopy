@@ -1,36 +1,46 @@
 name: Undo Explorer APK Build
 
 on:
-  workflow_dispatch:
-  push:
-    branches: [main, master]
+workflow_dispatch:
+push:
+branches:
+- main
+- master
+
+permissions:
+contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        working-directory: UndoExplorer
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
 
-    steps:
-      - uses: actions/checkout@v4
+  - name: Java 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  - name: Android SDK
+    uses: android-actions/setup-android@v3
 
-      - uses: android-actions/setup-android@v3
+  - name: Locate project
+    run: |
+      ls -la
+      ls -la UndoExplorer || true
 
-      - name: Build APK
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+  - name: Build APK
+    working-directory: UndoExplorer
+    run: |
+      chmod +x gradlew
+      ./gradlew assembleDebug --stacktrace
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: UndoExplorer-debug
-          path: UndoExplorer/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: UndoExplorer-debug
+      path: UndoExplorer/app/build/outputs/apk/debug/*.apk
+      if-no-files-found: error

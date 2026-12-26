@@ -3,12 +3,8 @@ name: Build Undo Explorer APK
 
 on:
   push:
-    branches:
-      - main
-      - master
-
+    branches: [main, master]
   pull_request:
-
   workflow_dispatch:
 
 permissions:
@@ -16,57 +12,33 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build Undo Explorer APK
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      # 2. Java 17
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Locate preinstalled Android SDK
-      - name: Configure Android SDK
-        shell: bash
+      - name: Locate Android SDK
         run: |
-          set -e
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> $GITHUB_ENV
 
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-
-          echo "Android SDK location:"
-          echo "$SDK"
-
-          echo "Available SDK tools:"
-          ls -la "$SDK/cmdline-tools"
-
-      # 4. Find SDK Manager
-      - name: Install Android SDK packages
-        shell: bash
+      - name: Install SDK packages
         run: |
-          set -e
-
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-
-          SDKMANAGER=$(find "$SDK/cmdline-tools" \
-            -type f -name sdkmanager | head -n 1)
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
+            echo "SDK manager not found"
             exit 1
           fi
-
-          echo "Using $SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
 
@@ -75,43 +47,35 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      # 5. Locate project
-      - name: Locate Gradle project
+      - name: Find Gradle wrapper
+        id: project
         shell: bash
         run: |
           set -e
 
-          if [ -f "./gradlew" ]; then
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          WRAPPER=$(find "$GITHUB_WORKSPACE" \
+            -type f -name gradlew \
+            -not -path '*/.gradle/*' | head -n 1)
 
-          elif [ -f "./UndoExplorer/gradlew" ]; then
-            echo "PROJECT_DIR=UndoExplorer" >> "$GITHUB_ENV"
-
-          else
-            echo "ERROR: Gradle wrapper not found"
-            find . -maxdepth 5 -name gradlew
+          if [ -z "$WRAPPER" ]; then
+            echo "ERROR: No gradlew file exists in repository."
+            echo "Repository contents:"
+            find "$GITHUB_WORKSPACE" -maxdepth 5 -type f | head -200
             exit 1
           fi
 
-          echo "Project located successfully"
+          PROJECT_DIR=$(dirname "$WRAPPER")
 
-      # 6. Build APK
-      - name: Build Debug APK
-        shell: bash
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Found project: $PROJECT_DIR"
+
+      - name: Build APK
         run: |
-          set -e
-
-          cd "$PROJECT_DIR"
-
+          cd "${{ steps.project.outputs.project_dir }}"
           chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
-          ./gradlew --version
-
-          ./gradlew assembleDebug \
-            --no-daemon \
-            --stacktrace
-
-      # 7. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
